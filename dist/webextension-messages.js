@@ -56,14 +56,20 @@ browser.runtime.onMessage.addListener((message) => {
 });
 
 function setupCommunication (actions, messagesId = generateId()) {
+  const answers = {};
   const messages = Object.fromEntries(
-    Object.entries(actions).map(([action]) => [
+    actions.map((action) => [
       action,
-      (payload) => sendMessageForResult(action, payload, messagesId),
+      (payload, isRemoving) => {
+        if (isFunction(payload)) {
+          return addAnswer(payload, isRemoving, action, answers);
+        }
+        return sendMessageForResult(action, payload, messagesId);
+      },
     ]),
   );
 
-  ACTIONS[messagesId] = (message) => onMessage(message, actions);
+  ACTIONS[messagesId] = (message) => onMessage(message, answers);
 
   browser.runtime.onMessage.addListener(ACTIONS[messagesId]);
 
@@ -72,6 +78,14 @@ function setupCommunication (actions, messagesId = generateId()) {
     stop: () => stopListening(messagesId, true),
     resume: () => resumeListening(messagesId, true),
   };
+}
+
+function addAnswer (cb, isRemoving, action, answers) {
+  if (isRemoving !== null) {
+    return answers[action] = cb;
+  }
+
+  delete answers[action];
 }
 
 async function onMessage (message, actions = {}) {
@@ -150,6 +164,10 @@ function resumeListening(messagesId, sendToReceiver) {
   if (sendToReceiver) {
     sendMessage(RESUME_ACTION, messagesId);
   }
+}
+
+function isFunction(x) {
+  return typeof x === "function";
 }
 
 module.exports = {
