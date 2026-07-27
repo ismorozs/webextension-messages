@@ -129,6 +129,4 @@ function isFunction(x) {
   return typeof x === "function";
 }
 
-module.exports = {
-  setup: setupCommunication,
-};
+export default setupCommunication;

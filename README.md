@@ -13,10 +13,10 @@ import WebextensionMessages from 'webextension-messages'
 in your script file.
 
 ## Usage
-Library has only one method ```setup```, which creates all message-sending functions and sets up listeners.  
-With such a signature:
+Actually, the library exports only one function, so when importing, you can name it however you want. For the sake of explanation, let's give it the same name as the library ```WebextensionMessages```. Calling it creates all message-sending functions and sets up listeners.  
+It has such a signature:
 ```js
-WebextensionMessages.setup (MessagesNames[], CommunicationId)
+WebextensionMessages (MessagesNames[], CommunicationId)
  =>
   MessagesActions {
     MessageName1: MessageAction1 (MessagePayload1 | MessageHandler1) => Result1
@@ -28,7 +28,7 @@ WebextensionMessages.setup (MessagesNames[], CommunicationId)
   }
 ```
 Where:  
-```MessagesNames``` - names for functions for sending and/or receiving messages   
+```MessagesNames``` - names for functions for sending messages and/or setting up handlers   
 ```MessagesActions``` - map of functions for sending messages and/or setting up handlers
    
 ```MessageAction``` - function that will send the message with ```MessagePayload``` or register a ```MessageHandler``` function on the receiving end to handle such a message  
@@ -45,7 +45,7 @@ Where:
   
 
   
-**Important: the exact same ```setup``` method with the exact same arguments must run on both sides to ensure their proper communication!**
+**Important: ```WebextensionMessages``` function must be called with the exact same arguments on both sides to ensure their proper communication!**
 
 ## How ```MessageAction``` works
 ```MessageAction``` function behaves differently depending on the argument with which it's called.  
@@ -53,7 +53,7 @@ Where:
 If the argument is not a function, it will be treated as ```MessagePayload```, and ```MessageAction``` will effectively send a message. ```MessageAction``` will also become ```async```, so you have to ```wait``` for the ```Result``` or use ```Promise.then```.  
   
 If the argument is a ```MessageHandler``` function, this function will be registered as the handler for the message.  
-It will recieve ```MessagePayload``` as arguments, work its way, and return any serializable ```Result```.
+It will receive ```MessagePayload``` as an argument, work its way, and return any serializable ```Result```.
 
 ## Examples
 Basic usage:
@@ -62,7 +62,7 @@ Basic usage:
 // code that must be shared between the background and page scripts
 import WebextensionMessages from 'webextension-messages'
 // setting up just one message 
-export default WebextensionMessages.setup(["multiply"]);
+export default WebextensionMessages(["multiply"]);
 
 
 // background-script.js =>
@@ -83,7 +83,7 @@ Stop listening for messages, and then resume:
 ```js
 // shared.js =>
 // setting up communication
-export default WebextensionMessages.setup(["doSomething"], "Some messages");
+export default WebextensionMessages(["doSomething"], "Some messages");
 // give the communication an identifier "Some messages" for both sides to know what set of functions is under discussion
 
 // background-script.js =>

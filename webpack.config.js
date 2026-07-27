@@ -7,6 +7,7 @@ module.exports = (env) => {
       filename: "webextension-messages.js",
       library: "WebextensionMessages",
       libraryTarget: "umd",
+      libraryExport: "default",
       globalObject: "this",
     },
     mode: "development",
