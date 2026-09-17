@@ -192,11 +192,16 @@ function sendMessageForResult(action, payload, messagesId) {
   return promise;
 }
 
-function sendMessage (action, payload, resultId) {
+async function sendMessage (action, payload, resultId) {
   const message = { action, payload, resultId };
 
   if (isBackgroundScript()) {
-    getCurrentTab().then((tab) => browser.tabs.sendMessage(tab[0].id, message));
+    const [tab] = await getCurrentTab();
+    if(isTabHostedByExtension(tab)) {
+      browser.runtime.sendMessage(message);
+    } else {
+      browser.tabs.sendMessage(tab.id, message);
+    }
   } else {
     browser.runtime.sendMessage(message);
   }
@@ -216,6 +221,10 @@ function isBackgroundScript () {
     window.location.protocol === "chrome-extension:" ||
     window.location.protocol === "moz-extension:"
   );
+}
+
+function isTabHostedByExtension (tab) {
+  return window.location.href === tab.url;
 }
 
 function isListening (messagesId) {
