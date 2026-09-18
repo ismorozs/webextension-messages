@@ -125,6 +125,7 @@ const browser = __webpack_require__(/*! webextension-polyfill/dist/browser-polyf
 
 const STOP_ACTION = `WEBEXTENSION_MESSAGES_STOP_COMMUNICATION`;
 const RESUME_ACTION = `WEBEXTENSION_MESSAGES_RESUME_COMMUNICATION`;
+const EMPTY_FN = () => {};
 const RESULT_PROMISES = {};
 const ACTIONS = {};
 
@@ -138,7 +139,7 @@ browser.runtime.onMessage.addListener((message) => {
 });
 
 function setupCommunication (actions, messagesId = generateId()) {
-  const answers = {};
+  const answers = Object.fromEntries(actions.map((action) => [action, EMPTY_FN]));
   const messages = Object.fromEntries(
     actions.map((action) => [
       action,
