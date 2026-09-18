@@ -178,9 +178,13 @@ async function onMessage (message, actions = {}) {
     return;
   }
 
+  if (message.isAnswer) {
+    return;
+  }
+
   if (actions[message.action]) {
     const payload = await actions[message.action](message.payload);
-    sendMessage(message.action, payload, message.resultId);
+    sendMessage(message.action, payload, message.resultId, true);
   }
 }
 
@@ -193,8 +197,8 @@ function sendMessageForResult(action, payload, messagesId) {
   return promise;
 }
 
-async function sendMessage (action, payload, resultId) {
-  const message = { action, payload, resultId };
+async function sendMessage (action, payload, resultId, isAnswer) {
+  const message = { action, payload, resultId, isAnswer };
 
   if (isBackgroundScript()) {
     const [tab] = await getCurrentTab();
