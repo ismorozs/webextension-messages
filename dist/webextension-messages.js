@@ -144,7 +144,7 @@ function setupCommunication (actions, messagesId = generateId()) {
     actions.map((action) => [
       action,
       (payload, isRemoving) => {
-        if (isFunction(payload)) {
+        if (isFunction(payload) || isAsyncFunction(payload)) {
           return addAnswer(payload, isRemoving, action, answers);
         }
         return sendMessageForResult(action, payload, messagesId);
@@ -183,7 +183,8 @@ async function onMessage (message, actions = {}) {
   }
 
   if (actions[message.action]) {
-    const payload = await actions[message.action](message.payload);
+    const answerFunction = actions[message.action].bind(null, message.payload);
+    const payload = isAsyncFunction(answerFunction) ? (await answerFunction()) : answerFunction();
     sendMessage(message.action, payload, message.resultId, true);
   }
 }
@@ -229,7 +230,7 @@ function isBackgroundScript () {
 }
 
 function isTabHostedByExtension (tab) {
-  return window.location.href === tab.url;
+  return window.location.href === tab?.url;
 }
 
 function isListening (messagesId) {
@@ -262,8 +263,16 @@ function resumeListening(messagesId, sendToReceiver) {
   }
 }
 
-function isFunction(x) {
-  return typeof x === "function";
+function getObjectType(obj) {
+  return Object.prototype.toString.call(obj);
+}
+
+function isFunction(obj) {
+  return getObjectType(obj) === "[object Function]";
+}
+
+function isAsyncFunction(obj) {
+  return getObjectType(obj) === "[object AsyncFunction]";
 }
 
 /* harmony default export */ const __WEBPACK_DEFAULT_EXPORT__ = (setupCommunication);
