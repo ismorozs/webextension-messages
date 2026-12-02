@@ -2,7 +2,7 @@ const MinimizerPlugin = require("minimizer-webpack-plugin");
 
 module.exports = (env) => {
   const options = {
-    entry: "./src/index.js",
+    entry: "./src/index.ts",
     output: {
       filename: "webextension-messages.js",
       library: "WebextensionMessages",
@@ -18,6 +18,24 @@ module.exports = (env) => {
     },
 
     devtool: false,
+
+    module: {
+      rules: [
+        {
+          test: /\.(ts|tsx)$/i,
+          loader: "ts-loader",
+          exclude: /node_modules|\.d\.ts$/,
+        },
+        {
+          test: /\.d\.ts$/,
+          loader: "ignore-loader",
+        },
+      ],
+    },
+
+    resolve: {
+      extensions: [".ts", ".js", ".d.ts"],
+    }
   };
 
   if (env.production) {

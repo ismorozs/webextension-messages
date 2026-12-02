@@ -1,12 +1,13 @@
 const browser = require("webextension-polyfill/dist/browser-polyfill.min");
 
 const STOP_ACTION = `WEBEXTENSION_MESSAGES_STOP_COMMUNICATION`;
+const PAUSE_ACTION = `WEBEXTENSION_MESSAGES_PAUSE_COMMUNICATION`;
 const RESUME_ACTION = `WEBEXTENSION_MESSAGES_RESUME_COMMUNICATION`;
 const EMPTY_FN = () => {};
-const RESULT_PROMISES = {};
-const ACTIONS = {};
+const RESULT_PROMISES = {} as Record<string, (answerData: unknown) => void | undefined>;
+const ACTIONS = {} as Record<string, (message: IMessage) => void>;
 
-browser.runtime.onMessage.addListener((message) => {
+browser.runtime.onMessage.addListener((message: IMessage) => {
   if (message.action === STOP_ACTION) {
     stopListening(message.payload);
   }
@@ -15,16 +16,16 @@ browser.runtime.onMessage.addListener((message) => {
   }
 });
 
-function setupCommunication (actions, messagesId = generateId()) {
+function setupCommunication (actions: string[], messagesId = generateId()) {
   const answers = Object.fromEntries(actions.map((action) => [action, EMPTY_FN]));
   const messages = Object.fromEntries(
     actions.map((action) => [
       action,
-      (payload, isRemoving) => {
+      (payload: unknown, tabId: unknown) => {
         if (isFunction(payload) || isAsyncFunction(payload)) {
-          return addAnswer(payload, isRemoving, action, answers);
+          return (answers[action] = payload as () => void);
         }
-        return sendMessageForResult(action, payload, messagesId);
+        return sendMessageForResult(action, payload, messagesId, tabId as number);
       },
     ]),
   );
@@ -35,20 +36,13 @@ function setupCommunication (actions, messagesId = generateId()) {
 
   return {
     ...messages,
-    stop: () => stopListening(messagesId, true),
-    resume: () => resumeListening(messagesId, true),
+    stop: (bothSides: boolean) => stopListening(messagesId, bothSides),
+    pause: (bothSides: boolean) => pauseListening(messagesId, bothSides),
+    resume: (bothSides: boolean) => resumeListening(messagesId, bothSides),
   };
 }
 
-function addAnswer (cb, isRemoving, action, answers) {
-  if (isRemoving !== null) {
-    return answers[action] = cb;
-  }
-
-  delete answers[action];
-}
-
-async function onMessage (message, actions = {}) {
+async function onMessage (message: IMessage, actions = {} as Record<string, (message: unknown) => void>) {
   if (RESULT_PROMISES[message.resultId]) {
     RESULT_PROMISES[message.resultId](message.payload);
     delete RESULT_PROMISES[message.resultId];
@@ -62,28 +56,30 @@ async function onMessage (message, actions = {}) {
   if (actions[message.action]) {
     const answerFunction = actions[message.action].bind(null, message.payload);
     const payload = isAsyncFunction(answerFunction) ? (await answerFunction()) : answerFunction();
-    sendMessage(message.action, payload, message.resultId, true);
+    if (message.resultId) {
+      sendMessage(message.action, payload, message.resultId, message.tabId, true);
+    }
   }
 }
 
-function sendMessageForResult(action, payload, messagesId) {
+function sendMessageForResult(action: string, payload: unknown, messagesId: string, tabId: number) {
   if (!isListening(messagesId)) {
     return Promise.resolve();
   }
   const { resultId, promise } = createResultPromise();
-  sendMessage(action, payload, resultId);
+  sendMessage(action, payload, resultId, tabId);
   return promise;
 }
 
-async function sendMessage (action, payload, resultId, isAnswer) {
-  const message = { action, payload, resultId, isAnswer };
+async function sendMessage (action: string, payload: unknown, resultId?: string, tabId?: number, isAnswer?: boolean) {
+  const message = { action, payload, resultId, tabId, isAnswer };
 
   if (isBackgroundScript()) {
     const [tab] = await getCurrentTab();
     if(isTabHostedByExtension(tab)) {
       browser.runtime.sendMessage(message);
     } else {
-      browser.tabs.sendMessage(tab.id, message);
+      browser.tabs.sendMessage(tabId || tab.id, message);
     }
   } else {
     browser.runtime.sendMessage(message);
@@ -106,12 +102,12 @@ function isBackgroundScript () {
   );
 }
 
-function isTabHostedByExtension (tab) {
+function isTabHostedByExtension (tab: ITab) {
   return window.location.href === tab?.url;
 }
 
-function isListening (messagesId) {
-  return browser.runtime.onMessage.hasListener(ACTIONS[messagesId]);
+function isListening (messagesId: string) {
+  return browser.runtime.onMessage.hasListener(ACTIONS[messagesId as keyof typeof ACTIONS]);
 }
 
 function generateId () {
@@ -122,33 +118,38 @@ function getCurrentTab () {
   return browser.tabs.query({ active: true, currentWindow: true });
 }
 
-function stopListening(messagesId, sendToReceiver) {
-  browser.runtime.onMessage.removeListener(ACTIONS[messagesId]);
+function stopListening(messagesId: string, bothSides?: boolean) {
+  pauseListening(messagesId, bothSides);
+  delete ACTIONS[messagesId];
+}
 
-  if (sendToReceiver) {
+function pauseListening(messagesId: string, bothSides?: boolean) {
+  browser.runtime.onMessage.removeListener(ACTIONS[messagesId as keyof typeof ACTIONS]);
+
+  if (bothSides) {
     sendMessage(STOP_ACTION, messagesId);
   }
 }
 
-function resumeListening(messagesId, sendToReceiver) {
+function resumeListening(messagesId: string, bothSides?: boolean) {
   if (!isListening(messagesId)) {
-    browser.runtime.onMessage.addListener(ACTIONS[messagesId]);
+    browser.runtime.onMessage.addListener(ACTIONS[messagesId as keyof typeof ACTIONS]);
   }
 
-  if (sendToReceiver) {
+  if (bothSides) {
     sendMessage(RESUME_ACTION, messagesId);
   }
 }
 
-function getObjectType(obj) {
+function getObjectType(obj: unknown) {
   return Object.prototype.toString.call(obj);
 }
 
-function isFunction(obj) {
+function isFunction(obj: unknown) {
   return getObjectType(obj) === "[object Function]";
 }
 
-function isAsyncFunction(obj) {
+function isAsyncFunction(obj: unknown) {
   return getObjectType(obj) === "[object AsyncFunction]";
 }
 
