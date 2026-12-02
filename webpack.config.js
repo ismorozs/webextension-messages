@@ -1,4 +1,6 @@
+const path = require("path");
 const MinimizerPlugin = require("minimizer-webpack-plugin");
+const CopyPlugin = require("copy-webpack-plugin");
 
 module.exports = (env) => {
   const options = {
@@ -35,7 +37,15 @@ module.exports = (env) => {
 
     resolve: {
       extensions: [".ts", ".js", ".d.ts"],
-    }
+    },
+
+    plugins: [
+      new CopyPlugin({
+        patterns: [
+          createCopyPattern("types.d.ts"),
+        ],
+      }),
+    ],
   };
 
   if (env.production) {
@@ -48,3 +58,11 @@ module.exports = (env) => {
 
   return options;
 };
+
+function createCopyPattern(endPoint) {
+  return {
+    from: path.resolve(__dirname, "src", endPoint),
+    to: path.resolve(__dirname, "dist", endPoint),
+    filter: (path) => !path.endsWith(".js"),
+  };
+}

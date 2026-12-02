@@ -1,10 +1,18 @@
 const browser = require("webextension-polyfill/dist/browser-polyfill.min");
 
+import type {
+  IMessage,
+  ITab,
+  IMessageActions,
+} from './types';
+
 const STOP_ACTION = `WEBEXTENSION_MESSAGES_STOP_COMMUNICATION`;
-const PAUSE_ACTION = `WEBEXTENSION_MESSAGES_PAUSE_COMMUNICATION`;
 const RESUME_ACTION = `WEBEXTENSION_MESSAGES_RESUME_COMMUNICATION`;
-const EMPTY_FN = () => {};
-const RESULT_PROMISES = {} as Record<string, (answerData: unknown) => void | undefined>;
+const EMPTY_FN = () => Promise.resolve();
+const RESULT_PROMISES = {} as Record<
+  string,
+  (answerData: unknown) => void | undefined
+>;
 const ACTIONS = {} as Record<string, (message: IMessage) => void>;
 
 browser.runtime.onMessage.addListener((message: IMessage) => {
@@ -16,17 +24,25 @@ browser.runtime.onMessage.addListener((message: IMessage) => {
   }
 });
 
-function setupCommunication (actions: string[], messagesId = generateId()) {
-  const answers = Object.fromEntries(actions.map((action) => [action, EMPTY_FN]));
+function setupCommunication(actions: string[] | string, id = generateId()) {
+  const [messagesNames, messagesId] = isArray(actions)
+    ? [actions as string[], id]
+    : [[actions as string], actions as string];
+
+  const answers = Object.fromEntries(
+    messagesNames.map((messagesName) => [messagesName, EMPTY_FN]),
+  );
   const messages = Object.fromEntries(
-    actions.map((action) => [
-      action,
-      (payload: unknown, tabId: unknown) => {
-        if (isFunction(payload) || isAsyncFunction(payload)) {
-          return (answers[action] = payload as () => void);
-        }
-        return sendMessageForResult(action, payload, messagesId, tabId as number);
-      },
+    messagesNames.map((messagesName) => [
+      messagesName,
+      (payload?: unknown, tabId?: number) =>
+        addHandlerOrSendMessage(
+          answers,
+          messagesName,
+          messagesId,
+          payload,
+          tabId!,
+        ),
     ]),
   );
 
@@ -34,15 +50,49 @@ function setupCommunication (actions: string[], messagesId = generateId()) {
 
   browser.runtime.onMessage.addListener(ACTIONS[messagesId]);
 
-  return {
-    ...messages,
+  const contorls = {
     stop: (bothSides: boolean) => stopListening(messagesId, bothSides),
-    pause: (bothSides: boolean) => pauseListening(messagesId, bothSides),
     resume: (bothSides: boolean) => resumeListening(messagesId, bothSides),
   };
+
+  return Object.assign(
+    addHandlerOrSendMessage.bind(
+      null,
+      answers,
+      Object.keys(messages)[0],
+      messagesId,
+    ),
+    {
+      ...contorls,
+      $: contorls,
+      ...messages,
+      
+    },
+  ) as unknown as IMessageActions;
 }
 
-async function onMessage (message: IMessage, actions = {} as Record<string, (message: unknown) => void>) {
+function addHandlerOrSendMessage(
+  answers: Record<string, () => Promise<unknown>>,
+  messageName: string,
+  messagesId: string,
+  payload: unknown,
+  tabId?: number,
+) {
+  if (isFunction(payload) || isAsyncFunction(payload)) {
+    (answers[messageName] = payload as () => Promise<unknown>);
+  }
+  return sendMessageForResult(
+    messageName,
+    payload,
+    messagesId,
+    tabId!,
+  );
+}
+
+async function onMessage(
+  message: IMessage,
+  actions = {} as Record<string, (message: unknown) => void>,
+) {
   if (RESULT_PROMISES[message.resultId]) {
     RESULT_PROMISES[message.resultId](message.payload);
     delete RESULT_PROMISES[message.resultId];
@@ -55,14 +105,27 @@ async function onMessage (message: IMessage, actions = {} as Record<string, (mes
 
   if (actions[message.action]) {
     const answerFunction = actions[message.action].bind(null, message.payload);
-    const payload = isAsyncFunction(answerFunction) ? (await answerFunction()) : answerFunction();
+    const payload = isAsyncFunction(answerFunction)
+      ? await answerFunction()
+      : answerFunction();
     if (message.resultId) {
-      sendMessage(message.action, payload, message.resultId, message.tabId, true);
+      sendMessage(
+        message.action,
+        payload,
+        message.resultId,
+        message.tabId,
+        true,
+      );
     }
   }
 }
 
-function sendMessageForResult(action: string, payload: unknown, messagesId: string, tabId: number) {
+function sendMessageForResult(
+  action: string,
+  payload: unknown,
+  messagesId: string,
+  tabId: number,
+) {
   if (!isListening(messagesId)) {
     return Promise.resolve();
   }
@@ -71,12 +134,18 @@ function sendMessageForResult(action: string, payload: unknown, messagesId: stri
   return promise;
 }
 
-async function sendMessage (action: string, payload: unknown, resultId?: string, tabId?: number, isAnswer?: boolean) {
+async function sendMessage(
+  action: string,
+  payload: unknown,
+  resultId?: string,
+  tabId?: number,
+  isAnswer?: boolean,
+) {
   const message = { action, payload, resultId, tabId, isAnswer };
 
   if (isBackgroundScript()) {
     const [tab] = await getCurrentTab();
-    if(isTabHostedByExtension(tab)) {
+    if (isTabHostedByExtension(tab)) {
       browser.runtime.sendMessage(message);
     } else {
       browser.tabs.sendMessage(tabId || tab.id, message);
@@ -86,7 +155,7 @@ async function sendMessage (action: string, payload: unknown, resultId?: string,
   }
 }
 
-function createResultPromise () {
+function createResultPromise() {
   const resultId = generateId();
 
   return {
@@ -95,36 +164,35 @@ function createResultPromise () {
   };
 }
 
-function isBackgroundScript () {
+function isBackgroundScript() {
   return (
     window.location.protocol === "chrome-extension:" ||
     window.location.protocol === "moz-extension:"
   );
 }
 
-function isTabHostedByExtension (tab: ITab) {
+function isTabHostedByExtension(tab: ITab) {
   return window.location.href === tab?.url;
 }
 
-function isListening (messagesId: string) {
-  return browser.runtime.onMessage.hasListener(ACTIONS[messagesId as keyof typeof ACTIONS]);
+function isListening(messagesId: string) {
+  return browser.runtime.onMessage.hasListener(
+    ACTIONS[messagesId as keyof typeof ACTIONS],
+  );
 }
 
-function generateId () {
+function generateId() {
   return `${Date.now()}-${Math.random()}`;
 }
 
-function getCurrentTab () {
+function getCurrentTab() {
   return browser.tabs.query({ active: true, currentWindow: true });
 }
 
 function stopListening(messagesId: string, bothSides?: boolean) {
-  pauseListening(messagesId, bothSides);
-  delete ACTIONS[messagesId];
-}
-
-function pauseListening(messagesId: string, bothSides?: boolean) {
-  browser.runtime.onMessage.removeListener(ACTIONS[messagesId as keyof typeof ACTIONS]);
+  browser.runtime.onMessage.removeListener(
+    ACTIONS[messagesId as keyof typeof ACTIONS],
+  );
 
   if (bothSides) {
     sendMessage(STOP_ACTION, messagesId);
@@ -133,7 +201,9 @@ function pauseListening(messagesId: string, bothSides?: boolean) {
 
 function resumeListening(messagesId: string, bothSides?: boolean) {
   if (!isListening(messagesId)) {
-    browser.runtime.onMessage.addListener(ACTIONS[messagesId as keyof typeof ACTIONS]);
+    browser.runtime.onMessage.addListener(
+      ACTIONS[messagesId as keyof typeof ACTIONS],
+    );
   }
 
   if (bothSides) {
@@ -151,6 +221,10 @@ function isFunction(obj: unknown) {
 
 function isAsyncFunction(obj: unknown) {
   return getObjectType(obj) === "[object AsyncFunction]";
+}
+
+function isArray(obj: unknown) {
+  return getObjectType(obj) === "[object Array]";
 }
 
 export default setupCommunication;
