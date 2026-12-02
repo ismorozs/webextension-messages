@@ -19,9 +19,11 @@
     "isolatedModules": true,
     "rewriteRelativeImportExtensions": true,
     "outDir": "./dist",
-    "rootDir": ".",
+    "rootDir": "./src",
     "ignoreDeprecations": "6.0",
-    "types": ["webpack-env"]
+    "types": ["webpack-env"],
+    "declaration": true,
+    "declarationDir": "dist",
   },
   "include": ["./src/**/*"],
   "exclude": ["./node_modules"]

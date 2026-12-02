@@ -158,7 +158,7 @@ function setupCommunication(actions, id = generateId()) {
 }
 function addHandlerOrSendMessage(answers, messageName, messagesId, payload, tabId) {
     if (isFunction(payload) || isAsyncFunction(payload)) {
-        (answers[messageName] = payload);
+        answers[messageName] = payload;
     }
     return sendMessageForResult(messageName, payload, messagesId, tabId);
 }

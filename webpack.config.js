@@ -42,7 +42,7 @@ module.exports = (env) => {
     plugins: [
       new CopyPlugin({
         patterns: [
-          createCopyPattern("types.d.ts"),
+          createCopyPattern("types"),
         ],
       }),
     ],

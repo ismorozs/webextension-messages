@@ -5,7 +5,7 @@
   "license": "MIT",
   "author": "Igor Morozov <ismorozs@gmail.com>",
   "main": "./dist/webextension-messages.js",
-  "types": "./dist/types.d.ts",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": "./dist/webextension-messages.js",
     "./min": "./dist/webextension-messages.min.js"

@@ -1,10 +1,6 @@
 const browser = require("webextension-polyfill/dist/browser-polyfill.min");
 
-import type {
-  IMessage,
-  ITab,
-  IMessageActions,
-} from './types';
+import type { IMessage, ITab, IMessageActions } from "./types/types";
 
 const STOP_ACTION = `WEBEXTENSION_MESSAGES_STOP_COMMUNICATION`;
 const RESUME_ACTION = `WEBEXTENSION_MESSAGES_RESUME_COMMUNICATION`;
@@ -66,7 +62,6 @@ function setupCommunication(actions: string[] | string, id = generateId()) {
       ...contorls,
       $: contorls,
       ...messages,
-      
     },
   ) as unknown as IMessageActions;
 }
@@ -79,14 +74,9 @@ function addHandlerOrSendMessage(
   tabId?: number,
 ) {
   if (isFunction(payload) || isAsyncFunction(payload)) {
-    (answers[messageName] = payload as () => Promise<unknown>);
+    answers[messageName] = payload as () => Promise<unknown>;
   }
-  return sendMessageForResult(
-    messageName,
-    payload,
-    messagesId,
-    tabId!,
-  );
+  return sendMessageForResult(messageName, payload, messagesId, tabId!);
 }
 
 async function onMessage(
